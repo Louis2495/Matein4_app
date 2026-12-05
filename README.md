@@ -1,6 +1,6 @@
 # Matein4 for iPhone
 
-The app loads Matein4.com in a persistent WebKit view. It uses the site's layouts, assets, chess rules, Stockfish, browser storage and deployed integrations directly. In the app, Chess clock sits below Library and the board scanner opens from the camera beside the Stockfish label in Analysis. Local website data in Safari and data in the app's WebKit store belong to separate browser profiles.
+The app loads Matein4.com in a persistent WebKit view. It uses the site's layouts, assets, chess rules, Stockfish, browser storage and deployed integrations directly. In the app, Chess clock sits below Library and the board scanner opens from the camera beside Set up position in the Analysis toolbar. Local website data in Safari and data in the app's WebKit store belong to separate browser profiles.
 
 ## Build on a Mac
 

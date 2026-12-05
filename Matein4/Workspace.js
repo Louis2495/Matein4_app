@@ -143,13 +143,13 @@
       item.append(toolIcon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), make("span", "Chess clock"));
       library.after(item);
     }
-    const engineLabel = document.querySelector(".analysis-summary-row > .analysis-engine-label");
-    if (engineLabel && !engineLabel.parentElement.querySelector(".matein4-scan-trigger")) {
-      const camera = button("", openScanner, "icon-btn matein4-scan-trigger");
+    const setupPosition = document.querySelector('.analysis-tools-menu > button[aria-label="Edit position"]');
+    if (setupPosition && !setupPosition.parentElement.querySelector(".matein4-scan-trigger")) {
+      const camera = button("", openScanner, "matein4-scan-trigger");
       camera.setAttribute("aria-label", "Scan a board");
       camera.title = "Scan a board";
       camera.append(toolIcon('<path d="M14 4h-4L8 7H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>'));
-      engineLabel.after(camera);
+      setupPosition.after(camera);
     }
     for (const tile of document.querySelectorAll(".learn-landing .learn-tile")) {
       const description = tile.querySelector("p");
@@ -637,11 +637,12 @@
       .global-chat-panel :is(.chat-edge,.chat-resize-handle) { display:none; }
       .global-chat-panel .chat-dock-heading { cursor:default; }
       .sidebar nav [data-ios-tool="clock"] { --nav-color:#28a150; }
-      .analysis-summary-row:has(> .matein4-scan-trigger) { grid-template-columns:auto minmax(0,1fr) auto auto; }
-      .analysis-summary-row > .matein4-scan-trigger { width:44px; height:44px; padding:0; }
-      @media(max-width:600px) {
-        .analysis-summary-row:has(> .matein4-scan-trigger) { grid-template-columns:auto minmax(0,1fr) auto; }
+      .analysis-summary-row:has(.matein4-scan-trigger) { grid-template-columns:auto minmax(0,1fr); }
+      .analysis-tools-menu:has(> .matein4-scan-trigger) {
+        grid-column:1 / -1; width:100%; box-sizing:border-box;
+        justify-content:center; gap:clamp(4px,2vw,12px);
       }
+      .analysis-tools-menu:has(> .matein4-scan-trigger) > button { width:44px; height:44px; }
       .board-square { -webkit-touch-callout:none; }
       .matein4-native-dialog::backdrop { background:#0009; }
       .matein4-native-header { display:flex; justify-content:space-between; align-items:center; gap:8px; }

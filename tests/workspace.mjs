@@ -73,12 +73,16 @@ try {
   await page.locator("#matein4-clock-dock").waitFor();
 
   assert.equal(await page.locator("#site-sidebar").getByRole("button", {name: "Scan a board", includeHidden: true}).count(), 0);
-  const camera = page.locator(".analysis-engine-label + .matein4-scan-trigger").and(page.getByRole("button", {name: "Scan a board"}));
+  const toolbar = page.getByRole("group", {name: "Analysis actions"});
+  const camera = toolbar.locator('button[aria-label="Edit position"] + .matein4-scan-trigger');
   await camera.waitFor();
-  const labelBounds = await page.locator(".analysis-engine-label").boundingBox();
-  const cameraBounds = await camera.boundingBox();
-  assert.ok(cameraBounds.x >= labelBounds.x + labelBounds.width);
-  assert.ok(Math.abs(cameraBounds.y + cameraBounds.height / 2 - labelBounds.y - labelBounds.height / 2) < 2);
+  assert.ok(await toolbar.evaluate(node => {
+    const bar = node.getBoundingClientRect();
+    const buttons = [...node.querySelectorAll("button")].map(button => button.getBoundingClientRect());
+    return Math.abs((buttons[0].left + buttons.at(-1).right) / 2 - (bar.left + bar.right) / 2) < 2
+      && buttons.every((button, index) => button.width >= 44 && button.top === buttons[0].top
+        && (!index || button.left - buttons[index - 1].right >= 4));
+  }));
   await camera.click();
   const dialog = page.getByRole("dialog", {name: "Scan a board"});
   await dialog.getByLabel("Side closest to the camera").selectOption("black");
