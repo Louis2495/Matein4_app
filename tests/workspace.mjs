@@ -11,6 +11,7 @@ const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH
 try {
   const page = await browser.newPage({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
   const errors = [];
+  page.setDefaultTimeout(9000);
   page.on("pageerror", error => errors.push(error.message));
   await page.route("https://matein4.com/**", async route => {
     const url = new URL(route.request().url());
@@ -26,6 +27,14 @@ try {
   await page.addInitScript({content: script});
   await page.goto("https://matein4.com/");
   await page.getByRole("heading", {name: "Welcome to Matein4", exact: true}).waitFor();
+  const headerLogin = page.locator(".topbar").getByRole("button", {name: "Log in", exact: true});
+  await headerLogin.waitFor();
+  const loginBounds = await headerLogin.boundingBox();
+  assert.ok(loginBounds.x > 280);
+  await headerLogin.click();
+  await page.waitForURL("**/#signin");
+  await page.evaluate(() => { location.hash = "home"; });
+  await page.getByRole("heading", {name: "Welcome to Matein4", exact: true}).waitFor();
   await page.getByRole("button", {name: "Open navigation"}).click();
   await page.getByRole("button", {name: "Chess clock", exact: true}).click();
   await page.getByRole("dialog", {name: "Chess clock"}).waitFor();
@@ -35,6 +44,14 @@ try {
   await page.evaluate(() => window.Matein4Native.receive("clock", {times: [59400, 90000], side: 0, running: true, flagged: null}));
   await page.getByRole("button", {name: "White · 1:00", exact: true}).click();
   assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).side), 0);
+  assert.equal(await page.getByRole("button", {name: "Reset", exact: true}).isVisible(), false);
+  const pause = page.getByRole("button", {name: "Hold to pause"});
+  await pause.click();
+  assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockPress");
+  await pause.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockPause");
+  await page.evaluate(() => window.Matein4Native.receive("clock", {times: [59400, 90000], side: 0, running: false, flagged: null}));
   await page.getByRole("button", {name: "Use beside Analysis"}).click();
   await page.locator("#matein4-clock-dock").waitFor();
 
@@ -69,7 +86,7 @@ try {
   await new Promise(resolve => setTimeout(resolve, 650));
   await cdp.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
   await marked.evaluate(button => {
-    if (!button.hasAttribute("data-annotation")) throw new Error("The long press did not mark the square.");
+    if (button.hasAttribute("data-annotation")) throw new Error("The long press added a mobile annotation.");
   });
   assert.equal(await page.locator(".board-resize-handle").first().isVisible(), false);
   const tab = async name => {
@@ -98,7 +115,20 @@ try {
   assert.equal(await gallery.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(" ").length), 2);
   const art = await gallery.locator(":is(.variant-picture,.multiplayer-picture,.speedrun-picture)").first().boundingBox();
   assert.ok(art.width >= 110);
+  const toggle = await page.locator(".variants-hub .play-opponent-toggle").first().boundingBox();
+  assert.ok(Math.abs(toggle.x + toggle.width / 2 - 195) < 2);
+  await page.getByRole("button", {name: "Computer", exact: true}).click();
+  const options = page.getByRole("button", {name: "Game options", exact: true});
+  assert.ok(await options.evaluate(node => {
+    const text = document.createRange();
+    text.selectNode(node.firstChild);
+    const rect = text.getBoundingClientRect(), box = node.getBoundingClientRect();
+    return Math.abs(rect.left + rect.width / 2 - box.left - box.width / 2) < 2;
+  }));
   await tab("research");
+  const researchNav = await page.locator(".research-layout .board-navigation").boundingBox();
+  const meter = await page.locator(".research-layout .eval-meter").boundingBox();
+  assert.equal(researchNav.x, meter.x);
   await swipe(100, 315);
   await page.waitForURL("**/#learn");
   await page.getByText("Motifs, events, and more", {exact: true}).waitFor();
@@ -108,6 +138,52 @@ try {
   const sidebar = page.locator(".puzzle-sidebar");
   assert.equal(await sidebar.evaluate(node => getComputedStyle(node).overflowY), "visible");
   assert.equal(await page.locator(".puzzle-layout .board-resize-handle").first().isVisible(), false);
+  const puzzleFits = () => {
+    const rating = document.querySelector(".puzzle-rating-card").getBoundingClientRect();
+    const replay = document.querySelector(".puzzle-replay-card").getBoundingClientRect();
+    const practice = document.querySelector(".puzzle-practice-card").getBoundingClientRect();
+    return rating.bottom < replay.top && replay.bottom <= innerHeight && practice.top >= innerHeight;
+  };
+  await page.waitForFunction(puzzleFits);
+  await page.setViewportSize({width: 375, height: 667});
+  await page.waitForFunction(puzzleFits);
+  await page.setViewportSize({width: 390, height: 844});
+  await page.waitForFunction(puzzleFits);
+  const practice = page.getByRole("heading", {name: "Practice", exact: true});
+  await practice.scrollIntoViewIfNeeded();
+  assert.ok(await practice.evaluate(node => node.getBoundingClientRect().bottom <= innerHeight));
+
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.getByRole("button", {name: "Open navigation"}).click();
+  await page.getByRole("button", {name: "Open global chat"}).click();
+  const chat = page.getByRole("complementary", {name: "Global chat"});
+  await chat.waitFor();
+  const chatBounds = await chat.boundingBox();
+  assert.equal(chatBounds.width, 390);
+  assert.equal(chatBounds.height, 844);
+  await chat.getByRole("button", {name: "Log in", exact: true}).waitFor();
+  assert.equal(await page.getByRole("button", {name: "Open navigation"}).isVisible(), false);
+  await page.getByRole("button", {name: "Close global chat"}).click();
+  await page.evaluate(() => { location.hash = "profile/controls"; });
+  await page.waitForURL("**/#profile");
+  await page.getByRole("button", {name: "Controls", exact: true}).waitFor({state: "hidden"});
+
+  await page.route("**/engine/stockfish-19-lite-single.js", route => route.fulfill({
+    contentType: "application/javascript",
+    body: `self.onmessage=({data})=>{if(data==='uci')postMessage('uciok');else if(data==='isready')postMessage('readyok');};`,
+  }));
+  await tab("play");
+  await page.getByRole("button", {name: "Computer", exact: true}).click();
+  await page.getByRole("button", {name: "Start game", exact: true}).click();
+  const square = name => page.locator(`.play-match .board-square[aria-label^="${name},"]`);
+  for (const name of ["e2", "e4", "g1", "f3", "f3", "g5"]) await square(name).tap();
+  const queue = page.locator(".premove-queue");
+  await queue.getByText("f3g5", {exact: false}).waitFor();
+  await square("h5").tap();
+  assert.match(await queue.textContent(), /g1f3/);
+  assert.doesNotMatch(await queue.textContent(), /f3g5/);
+  await square("h5").tap();
+  await queue.waitFor({state: "hidden"});
   assert.deepEqual(errors, []);
   console.log("Mobile layout, swipe navigation, clock, and scanner checks passed");
 } finally {

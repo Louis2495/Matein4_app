@@ -40,6 +40,19 @@
   let refreshClock;
   let refreshScan;
   let headerTouch;
+  let puzzleSidebar;
+  const puzzleSize = new ResizeObserver(placePuzzleReplay);
+
+  function placePuzzleReplay() {
+    const replay = puzzleSidebar?.querySelector(".puzzle-replay-card");
+    if (!replay) return;
+    const previous = parseFloat(puzzleSidebar.style.paddingTop) || 0;
+    const bottom = replay.getBoundingClientRect().bottom + scrollY - previous;
+    const padding = innerHeight - bottom - 20;
+    puzzleSidebar.style.paddingTop = Math.max(0, Math.floor(padding)) + "px";
+  }
+
+  addEventListener("resize", placePuzzleReplay);
 
   addEventListener("touchstart", event => {
     headerTouch = undefined;
@@ -88,6 +101,53 @@
         : title === "Famous Games" ? "Replay legendary games" : undefined;
       if (copy && description && description.textContent !== copy) description.textContent = copy;
     }
+    const controls = Array.from(document.querySelectorAll(".profile-segments > button"))
+      .find(button => button.textContent.trim() === "Controls");
+    if (controls) {
+      controls.hidden = true;
+      if (controls.classList.contains("active")) controls.parentElement.firstElementChild.click();
+    }
+    const chat = document.querySelector(".global-chat-panel");
+    if (chat) document.querySelector(".sidebar-scrim")?.click();
+    const siteLogin = document.querySelector(".sidebar-sign-in");
+    for (const host of [document.querySelector(".topbar-right"), chat?.querySelector(".chat-dock-heading")]) {
+      if (!host) continue;
+      const existing = host.querySelector(".matein4-login");
+      if (!siteLogin) {
+        existing?.remove();
+      } else if (!existing) {
+        const login = button("Log in", event => {
+          event.stopPropagation();
+          chat?.querySelector('[aria-label="Close global chat"]')?.click();
+          siteLogin.click();
+        }, "btn secondary matein4-login");
+        if (chat?.contains(host)) {
+          for (const type of ["pointerdown", "pointermove", "pointerup"]) {
+            login.addEventListener(type, event => event.stopPropagation());
+          }
+          host.lastElementChild.before(login);
+        } else {
+          host.append(login);
+        }
+      }
+    }
+    const playLogin = document.querySelector(".quick-online-play > .sign-in-action");
+    if (playLogin && playLogin.textContent.trim() !== "Log in to play online") {
+      playLogin.textContent = "Log in to play online";
+    }
+
+    const practice = document.querySelector(".puzzle-practice-card");
+    const nextSidebar = practice?.parentElement;
+    if (nextSidebar !== puzzleSidebar) {
+      puzzleSize.disconnect();
+      puzzleSidebar = nextSidebar;
+      if (puzzleSidebar) {
+        puzzleSize.observe(puzzleSidebar.previousElementSibling);
+        puzzleSize.observe(puzzleSidebar.querySelector(".puzzle-replay-card"));
+      }
+    }
+    placePuzzleReplay();
+
     const workspace = document.getElementById("workspace");
     const analysis = /^#analysis(?:\/|$)/.test(location.hash) || (!location.hash && location.pathname === "/analysis/");
     const dock = document.getElementById("matein4-clock-dock");
@@ -153,8 +213,24 @@
       if (!clockInAnalysis) send("clockClose");
     });
     if (!view) return;
-    const row = make("div", "", "matein4-clock-row");
-    row.append(...clockButtons());
+    view.classList.add("matein4-clock-screen");
+    view.addEventListener("cancel", event => {
+      if (clockState?.running) event.preventDefault();
+    });
+    const row = make("div", "", "matein4-clock-paddles");
+    const [white, black] = clockButtons();
+    const pause = button("Hold to pause", event => {
+      if (event.detail === 0) send("clockPause");
+    }, "btn secondary matein4-clock-pause");
+    let hold;
+    pause.addEventListener("pointerdown", () => {
+      clearTimeout(hold);
+      hold = setTimeout(() => send("clockPause"), 650);
+    });
+    for (const event of ["pointerup", "pointerleave", "pointercancel"]) {
+      pause.addEventListener(event, () => clearTimeout(hold));
+    }
+    row.append(black, pause, white);
     const status = make("p");
     status.setAttribute("role", "status");
     const settings = make("div", "", "matein4-native-fields");
@@ -181,12 +257,9 @@
     let edited = false;
     settings.addEventListener("input", () => { edited = true; });
     const start = button("Start", () => {
-      if (clockState?.running) send("clockPause");
-      else {
-        if (edited && !reset()) return;
-        edited = false;
-        send("clockStart");
-      }
+      if (edited && !reset()) return;
+      edited = false;
+      send("clockStart");
     }, "btn");
     const commands = make("div", "", "button-row");
     commands.append(start, button("Reset", () => { if (reset()) edited = false; }));
@@ -196,15 +269,16 @@
       view.close();
       install();
     }));
-    view.append(row, status, commands, settings,
-      make("p", "Tap the active side after making a move. A running clock continues while iOS is locked or the app is in the background.", "muted"));
+    const options = make("details");
+    options.append(make("summary", "Time controls"), settings);
+    view.append(row, status, commands, options);
     refreshClock = () => {
       const state = clockState;
       const side = state.side === 0 ? "White" : "Black";
       const message = state.flagged !== null ? `${state.flagged === 0 ? "White" : "Black"} ran out of time.`
         : state.running ? `${side} to move` : `Paused · ${side} to move`;
       if (status.textContent !== message) status.textContent = message;
-      start.textContent = state.running ? "Pause" : "Start";
+      view.classList.toggle("clock-running", state.running);
       start.disabled = state.flagged !== null;
       for (const input of Object.values(inputs)) input.disabled = state.running;
     };
@@ -359,49 +433,17 @@
     }
   };
 
-  // Preserve the site's annotation implementation by using its right-button path after a touch hold.
-  let hold;
-  let suppressClick = false;
-  function endHold() {
-    clearTimeout(hold?.timer);
-    hold = undefined;
-  }
-  addEventListener("pointerdown", (event) => {
-    if (!event.isTrusted || event.pointerType !== "touch" || !event.isPrimary) return;
-    suppressClick = false;
-    endHold();
-    const square = event.target.closest?.(".board-square");
-    if (!square) return;
-    const {pointerId, clientX, clientY, shiftKey, ctrlKey, altKey, metaKey} = event;
-    hold = {pointerId, clientX, clientY, annotating: false};
-    hold.timer = setTimeout(() => {
-      if (!hold || !square.isConnected) return;
-      const options = {pointerId, pointerType: "touch", clientX, clientY, shiftKey, ctrlKey, altKey, metaKey,
-        bubbles: true, cancelable: true};
-      square.dispatchEvent(new PointerEvent("pointercancel", options));
-      hold.annotating = true;
-      square.dispatchEvent(new PointerEvent("pointerdown", {...options, button: 2, buttons: 2}));
-      suppressClick = true;
-    }, 500);
-  }, true);
-  addEventListener("pointermove", event => {
-    if (event.isTrusted && event.pointerId === hold?.pointerId && !hold.annotating &&
-        Math.hypot(event.clientX - hold.clientX, event.clientY - hold.clientY) > 7) endHold();
-  }, true);
-  for (const type of ["pointerup", "pointercancel"]) {
+  for (const type of ["pointerdown", "contextmenu"]) {
     addEventListener(type, event => {
-      if (event.isTrusted && event.pointerId === hold?.pointerId) endHold();
+      if (event.button === 2 && event.target.closest(".board")) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
     }, true);
   }
-  addEventListener("click", event => {
-    if (suppressClick && event.target.closest?.(".board-square")) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      suppressClick = false;
-    }
-  }, true);
 
   addEventListener("DOMContentLoaded", () => {
+    document.documentElement.setAttribute("data-matein4-ios", "");
     const viewport = document.querySelector('meta[name="viewport"]');
     if (viewport && !viewport.content.includes("viewport-fit")) viewport.content += ", viewport-fit=cover";
     const style = make("style");
@@ -441,6 +483,38 @@
       .app .variants-hub.setup-active .variant-gallery :is(.variant-picture,.multiplayer-picture,.speedrun-picture) {
         width:min(100%,140px); height:auto;
       }
+      .app .puzzle-layout > .puzzle-sidebar > .puzzle-rating-card { order:-2; min-height:64px; }
+      .puzzle-sidebar > .puzzle-replay-card { order:-1; }
+      .puzzle-sidebar > .puzzle-practice-card { margin-top:12px !important; }
+      @media(max-width:760px) and (orientation:portrait) {
+        .app .puzzle-layout:has(.puzzle-practice-card) .board-frame {
+          max-width:max(180px,calc(100dvh - 440px)) !important;
+        }
+      }
+      .app .research-layout .board-navigation { margin-inline-start:0; }
+      .app .variants-hub > .play-hub-heading {
+        position:static; align-self:center; justify-content:center; width:100%;
+      }
+      .app .variants-hub .play-opponent-toggle { margin-inline:0; }
+      .app .variant-settings-footer .options-toggle { position:relative; justify-content:center; padding-inline:28px; }
+      .app .variant-settings-footer .options-toggle > svg {
+        position:absolute; inset-inline-end:8px;
+      }
+      .app .quick-online-play:has(> .sign-in-action) {
+        background:none; border:0; box-shadow:none;
+      }
+      .app:has(.topbar-right > .matein4-login) .sidebar-sign-in { display:none; }
+      .app .topbar-right { margin-inline-start:auto; }
+      .app .chat-dock-heading > .matein4-login { margin-inline-start:auto; }
+      .profile-segments > button[hidden] { display:none; }
+      .app:has(> .global-chat-panel) > :is(.workspace-shell,.sidebar,.sidebar-scrim,.skip-link) { visibility:hidden; }
+      .app > .global-chat-panel {
+        inset:0 !important; width:100% !important; height:100dvh !important;
+        box-sizing:border-box; border:0; border-radius:0; box-shadow:none; background:var(--base);
+        padding-bottom:max(18px,env(safe-area-inset-bottom));
+      }
+      .global-chat-panel :is(.chat-edge,.chat-resize-handle) { display:none; }
+      .global-chat-panel .chat-dock-heading { cursor:default; }
       .board-square { -webkit-touch-callout:none; }
       .matein4-native-dialog::backdrop { background:#0009; }
       .matein4-native-header { display:flex; justify-content:space-between; align-items:center; gap:8px; }
@@ -448,6 +522,23 @@
       .matein4-native-fields, .matein4-clock-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:8px 0; }
       .matein4-native-dialog label { display:grid; gap:4px; margin:8px 0; }
       .matein4-native-dialog input, .matein4-native-dialog select { min-width:0; }
+      .matein4-native-dialog.matein4-clock-screen[open] {
+        inset:0; width:100%; max-width:none; height:100dvh; max-height:none;
+        border:0; border-radius:0; display:flex; flex-direction:column; gap:8px;
+        padding-bottom:max(12px,env(safe-area-inset-bottom));
+      }
+      .matein4-clock-screen > p { margin:0; }
+      .matein4-clock-paddles {
+        flex:1; min-height:240px; display:grid; grid-template-rows:minmax(0,1fr) auto minmax(0,1fr); gap:6px;
+      }
+      .matein4-clock-paddles > .matein4-clock-side {
+        width:100%; border-radius:12px; font-size:clamp(1.7rem,8vw,4.4rem);
+        opacity:1; touch-action:manipulation;
+      }
+      .matein4-clock-paddles > .matein4-clock-side:first-child { transform:rotate(180deg); }
+      .matein4-clock-pause { display:none; justify-self:center; touch-action:none; user-select:none; }
+      .matein4-clock-screen.clock-running > :not(.matein4-clock-paddles) { display:none; }
+      .matein4-clock-screen.clock-running .matein4-clock-pause { display:inline-flex; }
       .matein4-clock-side { justify-content:center; font-variant-numeric:tabular-nums; }
       .matein4-scan-board { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); width:100%; aspect-ratio:1; }
       .matein4-scan-board button { position:relative; border:0; padding:0; border-radius:0; min-width:0; min-height:0; }
