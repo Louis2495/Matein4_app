@@ -36,7 +36,9 @@ try {
   await page.evaluate(() => { location.hash = "home"; });
   await page.getByRole("heading", {name: "Welcome to Matein4", exact: true}).waitFor();
   await page.getByRole("button", {name: "Open navigation"}).click();
-  await page.getByRole("button", {name: "Chess clock", exact: true}).click();
+  const clockLink = page.locator('[data-nav="library"] + [data-ios-tool="clock"]');
+  assert.equal(await clockLink.locator("svg").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(40, 161, 80)");
+  await clockLink.click();
   await page.getByRole("dialog", {name: "Chess clock"}).waitFor();
   await page.evaluate(() => window.Matein4Native.receive("clock", {times: [60000, 90000], side: 0, running: false, flagged: null}));
   await page.getByRole("button", {name: "Start", exact: true}).click();
@@ -55,8 +57,14 @@ try {
   await page.getByRole("button", {name: "Use beside Analysis"}).click();
   await page.locator("#matein4-clock-dock").waitFor();
 
-  await page.getByRole("button", {name: "Open navigation"}).click();
-  await page.getByRole("button", {name: "Scan a board", exact: true}).click();
+  assert.equal(await page.locator("#site-sidebar").getByRole("button", {name: "Scan a board", includeHidden: true}).count(), 0);
+  const camera = page.locator(".analysis-engine-label + .matein4-scan-trigger").and(page.getByRole("button", {name: "Scan a board"}));
+  await camera.waitFor();
+  const labelBounds = await page.locator(".analysis-engine-label").boundingBox();
+  const cameraBounds = await camera.boundingBox();
+  assert.ok(cameraBounds.x >= labelBounds.x + labelBounds.width);
+  assert.ok(Math.abs(cameraBounds.y + cameraBounds.height / 2 - labelBounds.y - labelBounds.height / 2) < 2);
+  await camera.click();
   const dialog = page.getByRole("dialog", {name: "Scan a board"});
   await dialog.getByLabel("Side closest to the camera").selectOption("black");
   await dialog.getByRole("button", {name: "Choose photo"}).click();

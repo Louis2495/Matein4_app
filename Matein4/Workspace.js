@@ -28,10 +28,14 @@
     Object.assign(element, {type: "number", inputMode: "decimal", value, min, max, step: "any", required: true});
     return element;
   };
-  const icons = {
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3"/><rect x="8" y="8" width="8" height="8" rx="1"/><path d="M12 8v8m-4-4h8"/>',
-  };
+  function toolIcon(markup) {
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    for (const [key, value] of Object.entries({viewBox: "0 0 24 24", width: 19, height: 19,
+      fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round",
+      "stroke-linejoin": "round", "aria-hidden": "true"})) icon.setAttribute(key, value);
+    icon.innerHTML = markup;
+    return icon;
+  }
   const clockSettings = {white: 300, black: 300, increment: 0, delay: 0, first: "white"};
   let modal;
   let clockInAnalysis = false;
@@ -79,20 +83,23 @@
   function install() {
     const sidebar = document.querySelector("#site-sidebar nav");
     if (!sidebar) return;
-    for (const [kind, text, open] of [["clock", "Chess clock", openClock], ["scan", "Scan a board", openScanner]]) {
-      if (sidebar.querySelector(`[data-ios-tool="${kind}"]`)) continue;
+    const library = sidebar.querySelector('[data-nav="library"]');
+    if (library && !sidebar.querySelector('[data-ios-tool="clock"]')) {
       const item = button("", () => {
-        document.querySelector('.sidebar-scrim')?.click();
-        open();
+        document.querySelector(".sidebar-scrim")?.click();
+        openClock();
       }, "");
-      item.dataset.iosTool = kind;
-      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      for (const [key, value] of Object.entries({viewBox: "0 0 24 24", width: 19, height: 19,
-        fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round",
-        "stroke-linejoin": "round", "aria-hidden": "true"})) icon.setAttribute(key, value);
-      icon.innerHTML = icons[kind];
-      item.append(icon, make("span", text));
-      sidebar.append(item);
+      item.dataset.iosTool = "clock";
+      item.append(toolIcon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), make("span", "Chess clock"));
+      library.after(item);
+    }
+    const engineLabel = document.querySelector(".analysis-summary-row > .analysis-engine-label");
+    if (engineLabel && !engineLabel.parentElement.querySelector(".matein4-scan-trigger")) {
+      const camera = button("", openScanner, "icon-btn matein4-scan-trigger");
+      camera.setAttribute("aria-label", "Scan a board");
+      camera.title = "Scan a board";
+      camera.append(toolIcon('<path d="M14 4h-4L8 7H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>'));
+      engineLabel.after(camera);
     }
     for (const tile of document.querySelectorAll(".learn-landing .learn-tile")) {
       const description = tile.querySelector("p");
@@ -515,6 +522,12 @@
       }
       .global-chat-panel :is(.chat-edge,.chat-resize-handle) { display:none; }
       .global-chat-panel .chat-dock-heading { cursor:default; }
+      .sidebar nav [data-ios-tool="clock"] { --nav-color:#28a150; }
+      .analysis-summary-row:has(> .matein4-scan-trigger) { grid-template-columns:auto minmax(0,1fr) auto auto; }
+      .analysis-summary-row > .matein4-scan-trigger { width:44px; height:44px; padding:0; }
+      @media(max-width:600px) {
+        .analysis-summary-row:has(> .matein4-scan-trigger) { grid-template-columns:auto minmax(0,1fr) auto; }
+      }
       .board-square { -webkit-touch-callout:none; }
       .matein4-native-dialog::backdrop { background:#0009; }
       .matein4-native-header { display:flex; justify-content:space-between; align-items:center; gap:8px; }
