@@ -46,14 +46,28 @@ try {
   await page.evaluate(() => window.Matein4Native.receive("clock", {times: [59400, 90000], side: 0, running: true, flagged: null}));
   await page.getByRole("button", {name: "White · 1:00", exact: true}).click();
   assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).side), 0);
-  assert.equal(await page.getByRole("button", {name: "Reset", exact: true}).isVisible(), false);
+  const clock = page.getByRole("dialog", {name: "Chess clock"});
+  const whiteClock = clock.locator('[data-clock-side="0"]');
+  const blackClock = clock.locator('[data-clock-side="1"]');
+  assert.equal(await whiteClock.evaluate(node => getComputedStyle(node).borderTopColor), "rgb(37, 237, 87)");
+  assert.equal(await blackClock.evaluate(node => getComputedStyle(node).color), "rgb(167, 167, 167)");
+  const whitePaddle = await whiteClock.boundingBox(), blackPaddle = await blackClock.boundingBox();
+  assert.ok(whitePaddle.y < blackPaddle.y && whitePaddle.height > 370 && blackPaddle.height > 370);
+  assert.equal(await clock.getByRole("button", {name: "Close", exact: true}).count(), 0);
+  await clock.getByRole("button", {name: "Reset", exact: true}).click();
+  await clock.getByRole("button", {name: "Cancel", exact: true}).click();
+  assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockPress");
+  await clock.getByRole("button", {name: "Reset", exact: true}).click();
+  await clock.getByRole("button", {name: "Confirm reset", exact: true}).click();
+  assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockReset");
   const pause = page.getByRole("button", {name: "Hold to pause"});
   await pause.click();
-  assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockPress");
+  assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockReset");
   await pause.focus();
   await page.keyboard.press("Enter");
   assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockPause");
   await page.evaluate(() => window.Matein4Native.receive("clock", {times: [59400, 90000], side: 0, running: false, flagged: null}));
+  await clock.getByRole("button", {name: "Time controls", exact: true}).click();
   await page.getByRole("button", {name: "Use beside Analysis"}).click();
   await page.locator("#matein4-clock-dock").waitFor();
 
@@ -106,6 +120,15 @@ try {
   const free = await page.locator(".home-free").boundingBox();
   const group = await page.locator(".home-app-group").boundingBox();
   assert.equal(free.width, group.width);
+  assert.ok(await page.locator(".home-free-copy").evaluate(node => {
+    const [free, ads] = node.querySelectorAll("strong");
+    return free.getBoundingClientRect().top === ads.getBoundingClientRect().top &&
+      getComputedStyle(free, "::after").content.includes("·");
+  }));
+  const welcome = await page.locator(".home-welcome").boundingBox(), daily = await page.locator(".home-puzzle").boundingBox();
+  const originalGap = await page.locator(".home-dashboard").evaluate(node =>
+    Math.min(22, Math.max(10, innerHeight * .02)) + 96 / 2.54 + 48 + parseFloat(getComputedStyle(node).rowGap));
+  assert.ok(Math.abs(daily.y - welcome.y - welcome.height - originalGap / 2) < 2);
   assert.equal(await page.locator(".site-background").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(8, 15, 26)");
 
   async function swipe(from, to) {
@@ -116,6 +139,13 @@ try {
     await cdp.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
   }
   await tab("play");
+  const friendPlay = page.getByRole("button", {name: "Play a Friend", exact: true});
+  await friendPlay.waitFor();
+  const friendCentered = () => {
+    const bounds = document.querySelector(".invite-friends-option")?.getBoundingClientRect();
+    return bounds && Math.abs(bounds.top + bounds.height / 2 - innerHeight / 2) < 2;
+  };
+  await page.waitForFunction(friendCentered);
   await swipe(315, 100);
   await page.waitForURL("**/#variants");
   const gallery = page.locator(".variant-gallery:visible").first();
@@ -123,6 +153,8 @@ try {
   assert.equal(await gallery.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(" ").length), 2);
   const art = await gallery.locator(":is(.variant-picture,.multiplayer-picture,.speedrun-picture)").first().boundingBox();
   assert.ok(art.width >= 110);
+  await gallery.getByRole("button", {name: "Team Chess", exact: true}).click();
+  await page.waitForFunction(friendCentered);
   const toggle = await page.locator(".variants-hub .play-opponent-toggle").first().boundingBox();
   assert.ok(Math.abs(toggle.x + toggle.width / 2 - 195) < 2);
   await page.getByRole("button", {name: "Computer", exact: true}).click();
@@ -137,13 +169,26 @@ try {
   const researchNav = await page.locator(".research-layout .board-navigation").boundingBox();
   const meter = await page.locator(".research-layout .eval-meter").boundingBox();
   assert.equal(researchNav.x, meter.x);
+  const researchBoard = await page.locator(".research-layout .board").boundingBox();
+  assert.ok(Math.abs(researchNav.x + researchNav.width - researchBoard.x - researchBoard.width) < 2);
   await swipe(100, 315);
   await page.waitForURL("**/#learn");
   await page.getByText("Motifs, events, and more", {exact: true}).waitFor();
   await page.getByText("Replay legendary games", {exact: true}).waitFor();
   await tab("puzzles");
   await page.locator(".puzzle-layout").waitFor();
+  const switcher = page.getByRole("group", {name: "Puzzle modes"});
+  await switcher.waitFor();
+  assert.equal(await switcher.getByRole("button", {name: "Puzzles", exact: true}).getAttribute("aria-pressed"), "true");
+  await switcher.getByRole("button", {name: "Guess the eval", exact: true}).click();
+  await switcher.locator('button[aria-pressed="true"]').getByText("Guess the eval", {exact: true}).waitFor();
+  await switcher.getByRole("button", {name: "Daily Puzzle", exact: true}).click();
+  await switcher.locator('button[aria-pressed="true"]').getByText("Daily Puzzle", {exact: true}).waitFor();
+  await switcher.getByRole("button", {name: "Puzzles", exact: true}).click();
+  await page.locator(".puzzle-practice-card").waitFor();
   const sidebar = page.locator(".puzzle-sidebar");
+  assert.equal(await sidebar.getByRole("heading", {name: "Replay", exact: true}).count(), 0);
+  assert.equal(await sidebar.getByRole("slider", {name: "Puzzle replay position"}).count(), 0);
   assert.equal(await sidebar.evaluate(node => getComputedStyle(node).overflowY), "visible");
   assert.equal(await page.locator(".puzzle-layout .board-resize-handle").first().isVisible(), false);
   const puzzleFits = () => {
@@ -169,6 +214,13 @@ try {
   const chatBounds = await chat.boundingBox();
   assert.equal(chatBounds.width, 390);
   assert.equal(chatBounds.height, 844);
+  await page.setViewportSize({width: 390, height: 480});
+  await page.waitForFunction(() => {
+    const chat = document.querySelector(".global-chat-panel");
+    return chat.getBoundingClientRect().bottom <= innerHeight &&
+      chat.querySelector(".chat-compose").getBoundingClientRect().bottom <= innerHeight;
+  });
+  await page.setViewportSize({width: 390, height: 844});
   await chat.getByRole("button", {name: "Log in", exact: true}).waitFor();
   assert.equal(await page.getByRole("button", {name: "Open navigation"}).isVisible(), false);
   await page.getByRole("button", {name: "Close global chat"}).click();
