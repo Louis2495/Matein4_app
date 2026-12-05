@@ -71,8 +71,45 @@ try {
   await marked.evaluate(button => {
     if (!button.hasAttribute("data-annotation")) throw new Error("The long press did not mark the square.");
   });
+  assert.equal(await page.locator(".board-resize-handle").first().isVisible(), false);
+  const tab = async name => {
+    await page.evaluate(name => { location.hash = name; }, name);
+    await page.locator(`[data-nav="${name}"][aria-current="page"]`).waitFor({state: "attached"});
+  };
+  await tab("home");
+  assert.equal(await page.locator(".home-app").isVisible(), false);
+  const free = await page.locator(".home-free").boundingBox();
+  const group = await page.locator(".home-app-group").boundingBox();
+  assert.equal(free.width, group.width);
+  assert.equal(await page.locator(".site-background").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(8, 15, 26)");
+
+  async function swipe(from, to) {
+    const header = await page.locator(".topbar").boundingBox();
+    const y = header.y + header.height / 2;
+    await cdp.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: [{x: from, y}]});
+    await cdp.send("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{x: to, y}]});
+    await cdp.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
+  }
+  await tab("play");
+  await swipe(315, 100);
+  await page.waitForURL("**/#variants");
+  const gallery = page.locator(".variant-gallery:visible").first();
+  await gallery.waitFor();
+  assert.equal(await gallery.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(" ").length), 2);
+  const art = await gallery.locator(":is(.variant-picture,.multiplayer-picture,.speedrun-picture)").first().boundingBox();
+  assert.ok(art.width >= 110);
+  await tab("research");
+  await swipe(100, 315);
+  await page.waitForURL("**/#learn");
+  await page.getByText("Motifs, events, and more", {exact: true}).waitFor();
+  await page.getByText("Replay legendary games", {exact: true}).waitFor();
+  await tab("puzzles");
+  await page.locator(".puzzle-layout").waitFor();
+  const sidebar = page.locator(".puzzle-sidebar");
+  assert.equal(await sidebar.evaluate(node => getComputedStyle(node).overflowY), "visible");
+  assert.equal(await page.locator(".puzzle-layout .board-resize-handle").first().isVisible(), false);
   assert.deepEqual(errors, []);
-  console.log("Clock and scanner bridge checks passed on the website's mobile layout");
+  console.log("Mobile layout, swipe navigation, clock, and scanner checks passed");
 } finally {
   await browser.close();
 }

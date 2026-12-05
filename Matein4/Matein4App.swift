@@ -59,7 +59,7 @@ final class Workspace: UIViewController, ObservableObject, WKNavigationDelegate,
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
-        web.backgroundColor = UIColor(red: 0.04, green: 0.10, blue: 0.15, alpha: 1)
+        web.backgroundColor = UIColor(red: 8.0 / 255, green: 15.0 / 255, blue: 26.0 / 255, alpha: 1)
         web.underPageBackgroundColor = web.backgroundColor
         let container = UIView()
         container.backgroundColor = web.backgroundColor
@@ -68,7 +68,7 @@ final class Workspace: UIViewController, ObservableObject, WKNavigationDelegate,
         let safe = container.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             web.topAnchor.constraint(equalTo: safe.topAnchor),
-            web.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+            web.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             web.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: safe.trailingAnchor)
         ])

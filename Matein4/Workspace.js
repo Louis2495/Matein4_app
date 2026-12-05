@@ -39,6 +39,29 @@
   let scanState;
   let refreshClock;
   let refreshScan;
+  let headerTouch;
+
+  addEventListener("touchstart", event => {
+    headerTouch = undefined;
+    if (event.touches.length !== 1 || !event.target.closest(".workspace-shell > .topbar")) return;
+    const {identifier, clientX, clientY} = event.touches[0];
+    headerTouch = {identifier, clientX, clientY};
+  }, {passive: true});
+
+  addEventListener("touchcancel", () => { headerTouch = undefined; }, {passive: true});
+  addEventListener("touchend", event => {
+    if (!headerTouch) return;
+    const start = headerTouch;
+    headerTouch = undefined;
+    const end = Array.from(event.changedTouches).find(touch => touch.identifier === start.identifier);
+    if (!end) return;
+    const distance = end.clientX - start.clientX;
+    if (Math.abs(distance) < 48 || Math.abs(distance) < 1.5 * Math.abs(end.clientY - start.clientY)) return;
+    event.preventDefault();
+    const pages = Array.from(document.querySelectorAll("#site-sidebar [data-nav]"));
+    const current = pages.findIndex(page => page.getAttribute("aria-current") === "page");
+    if (current !== -1) pages[current + (distance < 0 ? 1 : -1)]?.click();
+  }, {passive: false});
 
   function install() {
     const sidebar = document.querySelector("#site-sidebar nav");
@@ -57,6 +80,13 @@
       icon.innerHTML = icons[kind];
       item.append(icon, make("span", text));
       sidebar.append(item);
+    }
+    for (const tile of document.querySelectorAll(".learn-landing .learn-tile")) {
+      const description = tile.querySelector("p");
+      const title = tile.querySelector("h2")?.textContent;
+      const copy = title === "Encyclopedia" ? "Motifs, events, and more"
+        : title === "Famous Games" ? "Replay legendary games" : undefined;
+      if (copy && description && description.textContent !== copy) description.textContent = copy;
     }
     const workspace = document.getElementById("workspace");
     const analysis = /^#analysis(?:\/|$)/.test(location.hash) || (!location.hash && location.pathname === "/analysis/");
@@ -372,11 +402,45 @@
   }, true);
 
   addEventListener("DOMContentLoaded", () => {
+    const viewport = document.querySelector('meta[name="viewport"]');
+    if (viewport && !viewport.content.includes("viewport-fit")) viewport.content += ", viewport-fit=cover";
     const style = make("style");
     style.textContent = `
       .matein4-native-dialog { box-sizing:border-box; width:min(calc(100% - 24px),520px); max-height:calc(100dvh - 28px);
         margin:auto; overflow:auto; background:var(--panel-solid); color:var(--text); border:1px solid var(--accent-soft);
         border-radius:var(--radius); padding:16px; font:inherit; }
+      body { background:#080f1a; }
+      .app.bg-default { --base:#080f1a !important; }
+      .app.bg-default .site-background { background:var(--base); }
+      .workspace-shell > .topbar { touch-action:pan-y; }
+      .home-app-group > .home-app, .app .board-resize-handle { display:none; }
+      .home-app-group > .home-free { grid-column:1 / -1; }
+      .app .workspace { padding-bottom:max(18px,env(safe-area-inset-bottom)); }
+      .workspace:has(.puzzle-layout) .puzzle-layout:has(.puzzle-sidebar) {
+        height:auto;
+      }
+      .workspace:has(.puzzle-layout) .puzzle-layout > .puzzle-sidebar {
+        max-height:none;
+        overflow:visible;
+      }
+      .app .variant-gallery,
+      .app .variants-hub.setup-active :is(.variant-gallery,.computer-variant-gallery) {
+        width:100%; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:auto;
+        max-height:none; flex:none; margin-block:0; gap:12px;
+      }
+      .app .workspace-shell:has(.variants-hub.setup-active),
+      .app .workspace:has(.variants-hub.setup-active) > div:first-child,
+      .app .workspace:has(.variants-hub.setup-active) > div:first-child > div,
+      .app .workspace .variants-hub.setup-active { height:auto; }
+      .app .workspace .variants-hub.setup-active { container-type:normal; }
+      .app .variants-hub.setup-active .variant-settings-footer { order:-1; }
+      .app .variants-hub.setup-active .variant-gallery button {
+        container-type:normal; min-height:138px; padding:8px; font-size:.85rem;
+      }
+      .app .variant-gallery :is(.variant-picture,.multiplayer-picture,.speedrun-picture),
+      .app .variants-hub.setup-active .variant-gallery :is(.variant-picture,.multiplayer-picture,.speedrun-picture) {
+        width:min(100%,140px); height:auto;
+      }
       .board-square { -webkit-touch-callout:none; }
       .matein4-native-dialog::backdrop { background:#0009; }
       .matein4-native-header { display:flex; justify-content:space-between; align-items:center; gap:8px; }
