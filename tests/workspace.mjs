@@ -29,6 +29,7 @@ try {
   await page.getByRole("heading", {name: "Welcome to Matein4", exact: true}).waitFor();
   const headerLogin = page.locator(".topbar").getByRole("button", {name: "Log in", exact: true});
   await headerLogin.waitFor();
+  assert.equal(await headerLogin.evaluate(node => getComputedStyle(node).borderTopColor), "rgb(255, 88, 111)");
   const loginBounds = await headerLogin.boundingBox();
   assert.ok(loginBounds.x > 280);
   await headerLogin.click();

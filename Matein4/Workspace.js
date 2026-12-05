@@ -619,6 +619,7 @@
       }
       .app:has(.topbar-right > .matein4-login) .sidebar-sign-in { display:none; }
       .app .topbar-right { margin-inline-start:auto; }
+      .app .topbar-right > .matein4-login { border:1px solid #ff586f; }
       .app .chat-dock-heading > .matein4-login { margin-inline-start:auto; }
       .profile-segments > button[hidden] { display:none; }
       .app:has(> .global-chat-panel) > :is(.workspace-shell,.sidebar,.sidebar-scrim,.skip-link) { visibility:hidden; }
