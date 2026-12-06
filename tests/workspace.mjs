@@ -108,6 +108,11 @@ try {
   await dialog.getByRole("button", {name: "Load in Analysis"}).click();
   await page.getByRole("button", {name: "e2, white pawn", exact: true}).waitFor();
   assert.match(decodeURIComponent(new URL(page.url()).hash), /fen:7k\/8\/8\/8\/8\/8\/4P3\/6K1 b - - 0 1$/);
+  const analysisBar = await page.locator(".analysis-layout .analysis-navigation").boundingBox();
+  const analysisMeter = await page.locator(".analysis-layout .eval-meter").boundingBox();
+  const analysisBoard = await page.locator(".analysis-layout .board").boundingBox();
+  assert.ok(Math.abs(analysisBar.x - analysisMeter.x) < 2);
+  assert.ok(Math.abs(analysisBar.x + analysisBar.width - analysisBoard.x - analysisBoard.width) < 2);
   const marked = page.getByRole("button", {name: "e4, empty", exact: true});
   await marked.scrollIntoViewIfNeeded();
   const bounds = await marked.boundingBox();

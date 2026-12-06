@@ -648,7 +648,8 @@
           max-width:max(180px,calc(100dvh - 440px)) !important;
         }
       }
-      .app .research-layout .board-navigation {
+      .app :is(.analysis-layout,.research-layout,.game-review-layout)
+        > .board-column:has(> :is(.board-with-eval,.review-board-eval) > .eval-meter) > .board-navigation {
         margin-inline-start:0; width:calc(var(--actual-board-width,calc(100% - 29px)) + 29px); max-width:100%;
       }
       .app .play-hub.setup-active { margin-block-start:var(--ios-play-offset,0px); }
