@@ -41,40 +41,66 @@ try {
   await page.evaluate(() => { location.hash = "home"; });
   await page.getByRole("heading", {name: "Welcome to Matein4", exact: true}).waitFor();
   await page.getByRole("button", {name: "Open navigation"}).click();
-  const clockLink = page.locator('[data-nav="library"] + [data-ios-tool="clock"]');
+  const clockLink = page.locator('[data-nav="players"] + [data-ios-tool="clock"]');
   assert.equal(await clockLink.locator("svg").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(40, 161, 80)");
   await clockLink.click();
-  await page.getByRole("dialog", {name: "Chess clock"}).waitFor();
-  await page.evaluate(() => window.Matein4Native.receive("clock", {times: [60000, 90000], side: 0, running: false, flagged: null}));
-  await page.getByRole("button", {name: "Start", exact: true}).click();
-  assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockStart");
-  await page.evaluate(() => window.Matein4Native.receive("clock", {times: [59400, 90000], side: 0, running: true, flagged: null}));
-  await page.getByRole("button", {name: "White · 1:00", exact: true}).click();
-  assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).side), 0);
   const clock = page.getByRole("dialog", {name: "Chess clock"});
+  await clock.waitFor();
+  await page.evaluate(() => window.Matein4Native.receive("clock", {
+    times: [60000, 90000], side: 0, running: false, hasStarted: false, flagged: null
+  }));
   const whiteClock = clock.locator('[data-clock-side="0"]');
   const blackClock = clock.locator('[data-clock-side="1"]');
-  assert.equal(await whiteClock.evaluate(node => getComputedStyle(node).borderTopColor), "rgb(37, 237, 87)");
-  assert.equal(await blackClock.evaluate(node => getComputedStyle(node).color), "rgb(167, 167, 167)");
+  assert.equal(await whiteClock.textContent(), "1:00");
+  assert.equal(await blackClock.textContent(), "1:30");
+  assert.equal(await clock.getByRole("button", {name: "Start", exact: true}).count(), 0);
+  await whiteClock.click();
+  assert.deepEqual(await page.evaluate(() => window.bridgeMessages.at(-1)), {action: "clockPress", side: 0});
+  await page.evaluate(() => window.Matein4Native.receive("clock", {
+    times: [60000, 89400], side: 1, running: true, hasStarted: true, flagged: null
+  }));
+  assert.equal(await blackClock.evaluate(node => getComputedStyle(node).borderTopColor), "rgb(37, 237, 87)");
+  assert.equal(await whiteClock.evaluate(node => getComputedStyle(node).color), "rgb(96, 96, 96)");
+  assert.ok(await whiteClock.evaluate(node => parseFloat(getComputedStyle(node).fontSize) > 80));
   const whitePaddle = await whiteClock.boundingBox(), blackPaddle = await blackClock.boundingBox();
   assert.ok(whitePaddle.y < blackPaddle.y && whitePaddle.height > 370 && blackPaddle.height > 370);
+  assert.equal(await clock.locator(".matein4-clock-toolbar").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(183, 31, 57)");
+  const menu = clock.getByRole("button", {name: "Open navigation"});
+  assert.equal(await menu.evaluate(node => getComputedStyle(node).backgroundColor), "rgb(183, 31, 57)");
   assert.equal(await clock.getByRole("button", {name: "Close", exact: true}).count(), 0);
+
   await clock.getByRole("button", {name: "Reset", exact: true}).click();
   await clock.getByRole("button", {name: "Cancel", exact: true}).click();
   assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockPress");
   await clock.getByRole("button", {name: "Reset", exact: true}).click();
   await clock.getByRole("button", {name: "Confirm reset", exact: true}).click();
   assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockReset");
-  const pause = page.getByRole("button", {name: "Hold to pause"});
+  const pause = clock.getByRole("button", {name: "Hold to pause"});
   await pause.click();
   assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockReset");
   await pause.focus();
   await page.keyboard.press("Enter");
   assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockPause");
-  await page.evaluate(() => window.Matein4Native.receive("clock", {times: [59400, 90000], side: 0, running: false, flagged: null}));
   await clock.getByRole("button", {name: "Time controls", exact: true}).click();
-  await page.getByRole("button", {name: "Use beside Analysis"}).click();
-  await page.locator("#matein4-clock-dock").waitFor();
+  await clock.getByRole("button", {name: "3+2", exact: true}).click();
+  assert.deepEqual(await page.evaluate(() => window.bridgeMessages.at(-1)), {
+    action: "clockReset", seconds: [180, 180], increment: [2, 2], delay: [0, 0]
+  });
+  await clock.getByRole("button", {name: "Time controls", exact: true}).click();
+  await clock.getByRole("button", {name: "Custom", exact: true}).click();
+  const whiteSettings = clock.getByRole("group", {name: "White", exact: true});
+  const blackSettings = clock.getByRole("group", {name: "Black", exact: true});
+  await whiteSettings.getByLabel("Minutes", {exact: true}).fill("2");
+  await whiteSettings.getByLabel("Seconds", {exact: true}).fill("30");
+  await whiteSettings.getByLabel("Increment (sec)").fill("4");
+  await blackSettings.getByLabel("Delay (sec)").fill("7");
+  await clock.getByRole("button", {name: "Start", exact: true}).click();
+  assert.deepEqual(await page.evaluate(() => window.bridgeMessages.at(-1)), {
+    action: "clockReset", seconds: [150, 180], increment: [4, 2], delay: [0, 7]
+  });
+  await menu.click();
+  await page.locator('#site-sidebar [data-nav="analysis"]').click();
+  await page.waitForURL("**/#analysis");
 
   assert.equal(await page.locator("#site-sidebar").getByRole("button", {name: "Scan a board", includeHidden: true}).count(), 0);
   const toolbar = page.getByRole("group", {name: "Analysis actions"});

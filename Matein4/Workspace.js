@@ -37,9 +37,8 @@
     return icon;
   }
   const chatEnabled = false;
-  const clockSettings = {white: 300, black: 300, increment: 0, delay: 0, first: "white"};
+  let clockSettings = {seconds: [300, 300], increment: [0, 0], delay: [0, 0]};
   let modal;
-  let clockInAnalysis = false;
   let clockState;
   let scanState;
   let refreshClock;
@@ -173,15 +172,15 @@
   function install() {
     const sidebar = document.querySelector("#site-sidebar nav");
     if (!sidebar) return;
-    const library = sidebar.querySelector('[data-nav="library"]');
-    if (library && !sidebar.querySelector('[data-ios-tool="clock"]')) {
+    const players = sidebar.querySelector('[data-nav="players"]');
+    if (players && !sidebar.querySelector('[data-ios-tool="clock"]')) {
       const item = button("", () => {
         document.querySelector(".sidebar-scrim")?.click();
         openClock();
       }, "");
       item.dataset.iosTool = "clock";
       item.append(toolIcon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), make("span", "Chess clock"));
-      library.after(item);
+      players.after(item);
     }
     const setupPosition = document.querySelector('.analysis-tools-menu > button[aria-label="Edit position"]');
     if (setupPosition && !setupPosition.parentElement.querySelector(".matein4-scan-trigger")) {
@@ -251,16 +250,7 @@
     }
     placePuzzleReplay();
 
-    const workspace = document.getElementById("workspace");
-    const analysis = /^#analysis(?:\/|$)/.test(location.hash) || (!location.hash && location.pathname === "/analysis/");
-    const dock = document.getElementById("matein4-clock-dock");
-    if (clockInAnalysis && analysis && workspace && !dock) {
-      const row = make("div", "", "matein4-clock-row");
-      row.id = "matein4-clock-dock";
-      row.append(...clockButtons(), button("Clock controls", openClock));
-      workspace.prepend(row);
-      drawClock();
-    } else if (dock && (!analysis || !clockInAnalysis)) dock.remove();
+
   }
 
   function dialog(title, onClose, showHeader = true) {
@@ -291,8 +281,9 @@
 
   function clockButtons() {
     return ["White", "Black"].map((side, index) => {
-      const key = button(side, () => send("clockPress", {side: index}), "btn secondary matein4-clock-side");
+      const key = button("", () => send("clockPress", {side: index}), "btn secondary matein4-clock-side");
       key.dataset.clockSide = index;
+      key.setAttribute("aria-label", side + " clock");
       return key;
     });
   }
@@ -306,10 +297,11 @@
       const whole = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
       const tenth = Math.ceil(milliseconds / 100);
       const display = seconds <= 10 ? `0:${String(Math.floor(tenth / 10)).padStart(2, "0")}.${tenth % 10}` : whole;
-      const text = `${side === 0 ? "White" : "Black"} · ${display}`;
-      if (key.textContent !== text) key.textContent = text;
-      key.disabled = !clockState.running || clockState.side !== side;
-      key.classList.toggle("secondary", clockState.side !== side || !clockState.running);
+      if (key.textContent !== display) key.textContent = display;
+      const name = side === 0 ? "White" : "Black";
+      const accessible = `${name} clock, ${display}`;
+      if (key.getAttribute("aria-label") !== accessible) key.setAttribute("aria-label", accessible);
+      key.disabled = clockState.flagged !== null || (clockState.hasStarted && clockState.side !== side);
       key.classList.toggle("clock-active-side", clockState.running && clockState.side === side);
     }
     refreshClock?.();
@@ -320,7 +312,7 @@
     const view = dialog("Chess clock", () => {
       clearTimeout(hold);
       refreshClock = undefined;
-      if (!clockInAnalysis) send("clockClose");
+      send("clockClose");
     }, false);
     if (!view) return;
     view.classList.add("matein4-clock-screen");
@@ -355,10 +347,16 @@
       trigger.focus();
     }
 
-    const start = button("Start", () => send("clockStart"));
-    const pause = button("Hold to pause", event => {
+    function iconControl(title, markup, activate, className = "") {
+      const control = button("", activate, "icon-btn " + className);
+      control.setAttribute("aria-label", title);
+      control.title = title;
+      control.append(toolIcon(markup));
+      return control;
+    }
+    const pause = iconControl("Hold to pause", '<path d="M9 5v14M15 5v14"/>', event => {
       if (event.detail === 0) send("clockPause");
-    }, "btn secondary matein4-clock-pause");
+    }, "matein4-clock-pause");
     pause.addEventListener("pointerdown", () => {
       clearTimeout(hold);
       hold = setTimeout(() => send("clockPause"), 650);
@@ -367,44 +365,68 @@
       pause.addEventListener(event, () => clearTimeout(hold));
     }
 
-    const reset = button("Reset", () => {
+    const reset = iconControl("Reset", '<path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/>', () => {
       showPanel(make("h2", "Reset clock?"), button("Cancel", () => dismissPanel(reset)),
         button("Confirm reset", () => {
           send("clockReset", clockSettings);
           dismissPanel(reset);
         }, "btn"));
     });
-    const time = button("Time controls", () => {
-      const settings = make("div", "", "matein4-native-fields");
-      const inputs = {
-        white: number(clockSettings.white, 0.1, 86400),
-        black: number(clockSettings.black, 0.1, 86400),
-        increment: number(clockSettings.increment, 0, 3600),
-        delay: number(clockSettings.delay, 0, 3600),
-        first: select([["white", "White"], ["black", "Black"]]),
-      };
-      inputs.first.value = clockSettings.first;
-      for (const [key, text] of Object.entries({white: "White time (seconds)", black: "Black time (seconds)",
-        increment: "Increment (seconds)", delay: "Delay (seconds)", first: "First to move"})) {
-        settings.append(label(text, inputs[key]));
-      }
-      showPanel(make("h2", "Time controls"), settings, button("Cancel", () => dismissPanel(time)),
-        button("Apply and reset", () => {
-          for (const input of Object.values(inputs)) if (!input.reportValidity()) return;
-          for (const [key, input] of Object.entries(inputs)) {
-            clockSettings[key] = input.type === "number" ? input.valueAsNumber : input.value;
+
+    function configure(settings) {
+      clockSettings = settings;
+      send("clockReset", clockSettings);
+      dismissPanel(time);
+    }
+
+    function showCustom() {
+      const settings = make("div", "", "matein4-clock-custom");
+      const players = ["White", "Black"].map((name, index) => {
+        const side = make("fieldset");
+        side.append(make("legend", name));
+        const inputs = {
+          minutes: number(Math.floor(clockSettings.seconds[index] / 60), 0, 1440),
+          seconds: number(clockSettings.seconds[index] % 60, 0, 59),
+          increment: number(clockSettings.increment[index], 0, 3600),
+          delay: number(clockSettings.delay[index], 0, 3600),
+        };
+        inputs.minutes.step = inputs.seconds.step = "1";
+        for (const [key, text] of Object.entries({
+          minutes: "Minutes", seconds: "Seconds", increment: "Increment (sec)", delay: "Delay (sec)",
+        })) side.append(label(text, inputs[key]));
+        settings.append(side);
+        return inputs;
+      });
+      const error = make("p");
+      error.setAttribute("role", "status");
+      showPanel(make("h2", "Custom time controls"), settings, error, button("Back", showPresets),
+        button("Start", () => {
+          for (const player of players) {
+            for (const input of Object.values(player)) if (!input.reportValidity()) return;
           }
-          send("clockReset", clockSettings);
-          dismissPanel(time);
-        }, "btn"),
-        button(clockInAnalysis ? "Hide analysis clock" : "Use beside Analysis", () => {
-          clockInAnalysis = !clockInAnalysis;
-          if (clockInAnalysis && !/^#analysis(?:\/|$)/.test(location.hash)) location.hash = "analysis";
-          view.close();
-          install();
-        }));
-    });
-    commands.append(reset, start, pause, time);
+          const seconds = players.map(side => side.minutes.valueAsNumber * 60 + side.seconds.valueAsNumber);
+          if (seconds.some(value => value < 1 || value > 86400)) {
+            error.textContent = "Enter a time from 1 second to 24 hours for each player.";
+            return;
+          }
+          configure({seconds, increment: players.map(side => side.increment.valueAsNumber),
+            delay: players.map(side => side.delay.valueAsNumber)});
+        }, "btn"));
+    }
+
+    function showPresets() {
+      const presets = make("div", "", "matein4-clock-presets");
+      for (const [minutes, increment] of [[1, 0], [2, 1], [3, 0], [3, 2], [5, 0], [5, 3], [10, 0], [15, 10], [30, 0], [90, 30]]) {
+        presets.append(button(`${minutes}+${increment}`, () => configure({
+          seconds: [minutes * 60, minutes * 60], increment: [increment, increment], delay: [0, 0],
+        })));
+      }
+      showPanel(make("h2", "Time controls"), presets, button("Custom", showCustom, "btn"),
+        button("Cancel", () => dismissPanel(time)));
+    }
+
+    const time = iconControl("Time controls", '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', showPresets);
+    commands.append(reset, pause, time);
     row.append(white, commands, black);
     view.append(row, menu, status, panel);
     refreshClock = () => {
@@ -414,9 +436,8 @@
         : state.running ? `${side} to move` : `Paused · ${side} to move`;
       if (status.textContent !== message) status.textContent = message;
       view.classList.toggle("clock-running", state.running);
-      start.hidden = state.running;
       pause.hidden = !state.running;
-      start.disabled = state.flagged !== null;
+
     };
     drawClock();
     send("clockOpen");
@@ -695,7 +716,7 @@
       .matein4-native-dialog::backdrop { background:#0009; }
       .matein4-native-header { display:flex; justify-content:space-between; align-items:center; gap:8px; }
       .matein4-native-header h2 { margin:0; }
-      .matein4-native-fields, .matein4-clock-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:8px 0; }
+      .matein4-native-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:8px 0; }
       .matein4-native-dialog label { display:grid; gap:4px; margin:8px 0; }
       .matein4-native-dialog input, .matein4-native-dialog select { min-width:0; }
       .matein4-native-dialog.matein4-clock-screen[open] {
@@ -703,22 +724,22 @@
         border:0; border-radius:0; padding:0; overflow:hidden;
       }
       .matein4-clock-menu {
-        position:absolute; top:10px; left:10px; width:44px; height:44px;
-        color:#101010; background:#fff; border:1px solid #aaa; z-index:1;
+        position:absolute; top:10px; right:10px; width:44px; height:44px;
+        color:white; background:#b71f39; border:1px solid #b71f39; z-index:1;
       }
       .matein4-clock-paddles {
         height:100%; display:grid; grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);
       }
       .matein4-clock-toolbar {
-        display:flex; justify-content:center; align-items:center; gap:6px;
-        padding:4px 8px; background:var(--base);
+        display:flex; justify-content:center; align-items:center; gap:16px;
+        padding:2px 8px; background:#b71f39;
       }
-      .matein4-clock-toolbar .btn { min-height:36px; padding:4px 8px; font-size:.85rem; }
+      .matein4-clock-toolbar .icon-btn { width:44px; height:44px; color:white; border-color:transparent; }
       .matein4-clock-toolbar [hidden] { display:none; }
       .matein4-clock-pause { touch-action:none; user-select:none; }
       .matein4-clock-paddles > .matein4-clock-side {
         width:100%; height:100%; margin:0; padding:0; border:7px solid transparent; border-radius:0;
-        font-size:clamp(1.7rem,8vw,4.4rem); opacity:1; touch-action:manipulation; box-shadow:none;
+        font-size:clamp(3.5rem,min(23vw,24dvh),11rem); opacity:1; touch-action:manipulation; box-shadow:none;
       }
       .matein4-clock-paddles > [data-clock-side="0"] { background:#fff; color:#101010; }
       .matein4-clock-paddles > [data-clock-side="1"] {
@@ -734,6 +755,10 @@
         border-radius:var(--radius); box-shadow:0 10px 32px #0008;
       }
       .matein4-clock-panel > .btn { margin:4px; }
+      .matein4-clock-presets { display:grid; gap:6px; margin-bottom:12px; }
+      .matein4-clock-custom { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+      .matein4-clock-custom fieldset { min-width:0; margin:0; padding:8px; border:1px solid var(--border); }
+      .matein4-clock-custom input { width:100%; }
       .matein4-clock-side { justify-content:center; font-variant-numeric:tabular-nums; }
       .matein4-scan-board { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); width:100%; aspect-ratio:1; }
       .matein4-scan-board button { position:relative; border:0; padding:0; border-radius:0; min-width:0; min-height:0; }

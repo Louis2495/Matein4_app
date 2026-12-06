@@ -224,13 +224,12 @@ final class Workspace: UIViewController, ObservableObject, WKNavigationDelegate,
         case "clockClose":
             clockTimer?.invalidate()
             clockTimer = nil
-        case "clockStart": clock.start(at: now); updateClock()
         case "clockPause": clock.pause(at: now); updateClock()
         case "clockReset":
-            guard let white = body["white"] as? Double, let black = body["black"] as? Double,
-                let increment = body["increment"] as? Double, let delay = body["delay"] as? Double else { return }
-            clock.configure(white: white, black: black, increment: increment, delay: delay,
-                            first: body["first"] as? String == "black" ? .black : .white)
+            guard let seconds = body["seconds"] as? [Double],
+                let increment = body["increment"] as? [Double],
+                let delay = body["delay"] as? [Double] else { return }
+            clock.configure(seconds: seconds, increment: increment, delay: delay)
             updateClock()
         case "clockPress":
             if let raw = body["side"] as? Int, let side = ChessClock.Side(rawValue: raw) { clock.press(side, at: now) }
@@ -261,7 +260,7 @@ final class Workspace: UIViewController, ObservableObject, WKNavigationDelegate,
 
     private func updateClock() {
         clock.settle(at: now)
-        send("clock", ["times": clock.remaining, "side": clock.side.rawValue, "running": clock.running, "flagged": clock.flagged.map { $0.rawValue as Any } ?? NSNull()])
+        send("clock", ["times": clock.remaining, "side": clock.side.rawValue, "running": clock.running, "hasStarted": clock.hasStarted, "flagged": clock.flagged.map { $0.rawValue as Any } ?? NSNull()])
     }
 
     private func send(_ type: String, _ payload: [String: Any]) {

@@ -1,6 +1,6 @@
 # Matein4 for iPhone
 
-The app loads Matein4.com in a persistent WebKit view. It uses the site's layouts, assets, chess rules, Stockfish, browser storage and deployed integrations directly. In the app, Chess clock sits below Library and the board scanner opens from the camera beside Set up position in the Analysis toolbar. Local website data in Safari and data in the app's WebKit store belong to separate browser profiles.
+The app loads Matein4.com in a persistent WebKit view. It uses the site's layouts, assets, chess rules, Stockfish, browser storage and deployed integrations directly. In the app, Chess clock sits below Players and the board scanner opens from the camera beside Set up position in the Analysis toolbar. Local website data in Safari and data in the app's WebKit store belong to separate browser profiles.
 
 ## Build on a Mac
 
@@ -24,7 +24,7 @@ For OAuth and password-recovery links on device, serve `/.well-known/apple-app-s
 
 ## App-only tools
 
-- **Chess clock** supports independent times, Fischer increment, a simple delay, and either side to start. Tap the active side to end a turn. Opening the clock beside Analysis provides manual clock controls without changing the analysis position or online game's own clock. Time uses Apple's monotonic continuous clock, so device sleep and background suspension count while the clock is running. The clock session lives for the lifetime of the app process.
+- **Chess clock** offers presets and separate time, Fischer increment, and delay for each side. On a fresh clock, tap a side to start the other side’s time. Tap the active side to end its turn. Hold the pause icon to pause, then tap the active side to resume. Time uses Apple's monotonic continuous clock, so device sleep and background suspension count while the clock is running. The clock session lives for the lifetime of the app process.
 - **Scan a board** opens the camera or Photos picker. Aim from a player's side with the near board edge roughly horizontal and all four corners visible. The scanner sends a resized JPEG without camera metadata to the configured HTTPS server after selection. Review all 64 detected squares, correct pieces, set the side to move and confirm. **Adjust board corners** lets you mark the four corners on the original photo when automatic localization fails. Analysis receives piece placement with no inferred castling or en passant rights and default move counters.
 - Touch and hold a board square, then release or drag to another square, to use the website's default annotation behavior.
 
