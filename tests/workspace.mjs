@@ -102,6 +102,24 @@ try {
   assert.deepEqual(await page.evaluate(() => window.bridgeMessages.at(-1)), {
     action: "clockReset", seconds: [150, 180], increment: [4, 2], delay: [0, 7]
   });
+  for (const side of [0, 1]) {
+    const expired = side === 0 ? whiteClock : blackClock;
+    const opponent = side === 0 ? blackClock : whiteClock;
+    await page.evaluate(side => window.Matein4Native.receive("clock", {
+      times: side === 0 ? [0, 89400] : [60000, 0], side, running: false, hasStarted: true, flagged: side
+    }), side);
+    const flag = expired.locator(".matein4-clock-flag");
+    await flag.waitFor();
+    const flagBounds = await flag.boundingBox();
+    const timeBounds = await expired.locator(".matein4-clock-time").boundingBox();
+    assert.ok(flagBounds.y >= timeBounds.y + timeBounds.height);
+    assert.equal(await opponent.locator(".matein4-clock-flag").isVisible(), false);
+    assert.match(await expired.getAttribute("aria-label"), /out of time/);
+  }
+  await page.evaluate(() => window.Matein4Native.receive("clock", {
+    times: [60000, 90000], side: 0, running: false, hasStarted: false, flagged: null
+  }));
+  assert.equal(await clock.locator(".matein4-clock-flag:visible").count(), 0);
   await menu.click();
   await page.locator('#site-sidebar [data-nav="analysis"]').click();
   await page.waitForURL("**/#analysis");
@@ -265,8 +283,8 @@ try {
   const puzzleSquare = (name, piece) => page.locator(".puzzle-board").getByRole("button", {
     name: new RegExp("^" + name + ", " + (piece || ""))
   });
-  await puzzleSquare("e7", "black pawn").tap();
-  await puzzleSquare("e5", "empty").tap();
+  await puzzleSquare("e7", "black pawn").click();
+  await puzzleSquare("e5", "empty").click();
   await puzzleSquare("f3", "white knight").waitFor();
   await first.click();
   await puzzleSquare("e7", "black pawn").waitFor();

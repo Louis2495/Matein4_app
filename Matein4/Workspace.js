@@ -284,6 +284,11 @@
       const key = button("", () => send("clockPress", {side: index}), "btn secondary matein4-clock-side");
       key.dataset.clockSide = index;
       key.setAttribute("aria-label", side + " clock");
+      const time = make("span", "", "matein4-clock-time");
+      const flag = make("span", "", "matein4-clock-flag");
+      flag.hidden = true;
+      flag.append(toolIcon('<path d="M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0"/>'));
+      key.append(time, flag);
       return key;
     });
   }
@@ -297,9 +302,12 @@
       const whole = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
       const tenth = Math.ceil(milliseconds / 100);
       const display = seconds <= 10 ? `0:${String(Math.floor(tenth / 10)).padStart(2, "0")}.${tenth % 10}` : whole;
-      if (key.textContent !== display) key.textContent = display;
+      const expired = clockState.flagged === side;
+      const [time, flag] = key.children;
+      if (time.textContent !== display) time.textContent = display;
+      flag.hidden = !expired;
       const name = side === 0 ? "White" : "Black";
-      const accessible = `${name} clock, ${display}`;
+      const accessible = `${name} clock, ${display}${expired ? ", out of time" : ""}`;
       if (key.getAttribute("aria-label") !== accessible) key.setAttribute("aria-label", accessible);
       key.disabled = clockState.flagged !== null || (clockState.hasStarted && clockState.side !== side);
       key.classList.toggle("clock-active-side", clockState.running && clockState.side === side);
@@ -747,7 +755,12 @@
       .matein4-clock-custom { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
       .matein4-clock-custom fieldset { min-width:0; margin:0; padding:8px; border:1px solid var(--border); }
       .matein4-clock-custom input { width:100%; }
-      .matein4-clock-side { justify-content:center; font-variant-numeric:tabular-nums; }
+      .matein4-clock-side {
+        flex-direction:column; justify-content:center; gap:10px;
+        line-height:1; font-variant-numeric:tabular-nums;
+      }
+      .matein4-clock-flag { color:#df2d49; }
+      .matein4-clock-flag > svg { display:block; width:36px; height:36px; }
       .matein4-scan-board { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); width:100%; aspect-ratio:1; }
       .matein4-scan-board button { position:relative; border:0; padding:0; border-radius:0; min-width:0; min-height:0; }
       .matein4-scan-board .light { background:var(--light-square); }
