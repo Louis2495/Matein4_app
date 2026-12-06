@@ -36,6 +36,7 @@
     icon.innerHTML = markup;
     return icon;
   }
+  const chatEnabled = false;
   const clockSettings = {white: 300, black: 300, increment: 0, delay: 0, first: "white"};
   let modal;
   let clockInAnalysis = false;
@@ -61,7 +62,7 @@
   }
 
   function fitChat() {
-    const chat = document.querySelector(".global-chat-panel");
+    const chat = chatEnabled ? document.querySelector(".global-chat-panel") : null;
     if (!chat) return;
     chat.style.setProperty("--ios-chat-top", (window.visualViewport?.offsetTop ?? 0) + "px");
     chat.style.setProperty("--ios-chat-height", (window.visualViewport?.height ?? innerHeight) + "px");
@@ -85,6 +86,45 @@
     const previous = parseFloat(setup.style.getPropertyValue("--ios-play-offset")) || 0;
     const center = bounds.top + scrollY + bounds.height / 2 - previous;
     setup.style.setProperty("--ios-play-offset", Math.max(0, Math.round(innerHeight / 2 - center)) + "px");
+  }
+
+  let replaySlider;
+  const replayWatcher = new MutationObserver(updateReplayButtons);
+
+  function updateReplayButtons() {
+    const bar = replaySlider?.parentElement;
+    if (!bar) return;
+    bar.querySelector("[data-replay-bound=min]").disabled =
+      replaySlider.disabled || replaySlider.value === replaySlider.min;
+    bar.querySelector("[data-replay-bound=max]").disabled =
+      replaySlider.disabled || replaySlider.value === replaySlider.max;
+  }
+
+  function installReplayButtons() {
+    const slider = document.querySelector('.puzzle-review-bar > input[type="range"]');
+    if (replaySlider === slider) return;
+    replayWatcher.disconnect();
+    replaySlider = slider;
+    if (!slider) return;
+    for (const [bound, title, path] of [
+      ["min", "First puzzle position", "m11 17-5-5 5-5m7 10-5-5 5-5"],
+      ["max", "Last puzzle position", "m6 17 5-5-5-5m7 10 5-5-5-5"],
+    ]) {
+      const jump = button("", () => {
+        // Use the native setter so the site's controlled range handles the change.
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        setter.call(slider, slider[bound]);
+        slider.dispatchEvent(new Event("input", {bubbles: true}));
+      });
+      jump.dataset.replayBound = bound;
+      jump.setAttribute("aria-label", title);
+      jump.title = title;
+      jump.append(toolIcon(`<path d="${path}"/>`));
+      if (bound === "min") slider.parentElement.prepend(jump);
+      else slider.parentElement.append(jump);
+    }
+    replayWatcher.observe(slider, {attributes: true, attributeFilter: ["value", "max", "disabled"]});
+    updateReplayButtons();
   }
 
   function installPuzzleSwitch() {
@@ -164,7 +204,7 @@
       controls.hidden = true;
       if (controls.classList.contains("active")) controls.parentElement.firstElementChild.click();
     }
-    const chat = document.querySelector(".global-chat-panel");
+    const chat = chatEnabled ? document.querySelector(".global-chat-panel") : null;
     if (chat) {
       document.querySelector(".sidebar-scrim")?.click();
       fitChat();
@@ -197,6 +237,7 @@
     }
 
     installPuzzleSwitch();
+    installReplayButtons();
     centerFriendPlay();
     const practice = document.querySelector(".puzzle-practice-card");
     const nextSidebar = practice?.parentElement;
@@ -592,7 +633,12 @@
       .matein4-puzzle-switch > button { min-height:44px; padding-inline:4px; }
       div:has(> .matein4-puzzle-switch) > .page-title { display:none; }
       .puzzle-sidebar > .puzzle-replay-card { order:-1; }
-      .puzzle-replay-card :is(.puzzle-replay-heading,.puzzle-review-bar input,.puzzle-moves) { display:none; }
+      .app .puzzle-sidebar .puzzle-replay-card :is(.puzzle-replay-heading,.puzzle-moves) { display:none; }
+      .puzzle-sidebar .puzzle-replay-card .puzzle-review-bar { gap:6px; }
+      .puzzle-sidebar .puzzle-replay-card .puzzle-review-bar > button {
+        flex:0 0 44px; min-height:44px; justify-content:center; padding:4px;
+      }
+      .puzzle-review-bar > input { flex:1 1 0; }
       .puzzle-layout .board-column > .puzzle-actions-mobile {
         margin-top:calc(8px + var(--ios-puzzle-action-gap,0px));
       }
@@ -620,6 +666,7 @@
       .app:has(.topbar-right > .matein4-login) .sidebar-sign-in { display:none; }
       .app .topbar-right { margin-inline-start:auto; }
       .app .topbar-right > .matein4-login { border:1px solid #ff586f; }
+      ${chatEnabled ? "" : "#sidebar-chat, .chat-launcher, .global-chat-panel, .room-chat { display:none !important; }"}
       .app .chat-dock-heading > .matein4-login { margin-inline-start:auto; }
       .profile-segments > button[hidden] { display:none; }
       .app:has(> .global-chat-panel) > :is(.workspace-shell,.sidebar,.sidebar-scrim,.skip-link) { visibility:hidden; }

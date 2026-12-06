@@ -25,6 +25,10 @@ try {
     }});
   });
   await page.addInitScript({content: script});
+  await page.route("**/data/puzzles.json", route => route.fulfill({json: [{
+    id: "replay-test", fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    moves: ["e2e4", "e7e5", "g1f3", "b8c6"], sourceRating: 1500, themes: ["opening"]
+  }]}));
   await page.goto("https://matein4.com/");
   await page.getByRole("heading", {name: "Welcome to Matein4", exact: true}).waitFor();
   const headerLogin = page.locator(".topbar").getByRole("button", {name: "Log in", exact: true});
@@ -189,11 +193,18 @@ try {
   await switcher.locator('button[aria-pressed="true"]').getByText("Guess the eval", {exact: true}).waitFor();
   await switcher.getByRole("button", {name: "Daily Puzzle", exact: true}).click();
   await switcher.locator('button[aria-pressed="true"]').getByText("Daily Puzzle", {exact: true}).waitFor();
+  await page.locator(".puzzle-chat").waitFor({state: "attached"});
+  assert.equal(await page.locator(".puzzle-chat").isVisible(), false);
   await switcher.getByRole("button", {name: "Puzzles", exact: true}).click();
   await page.locator(".puzzle-practice-card").waitFor();
   const sidebar = page.locator(".puzzle-sidebar");
   assert.equal(await sidebar.getByRole("heading", {name: "Replay", exact: true}).count(), 0);
-  assert.equal(await sidebar.getByRole("slider", {name: "Puzzle replay position"}).count(), 0);
+  const replaySlider = sidebar.getByRole("slider", {name: "Puzzle replay position"});
+  await replaySlider.waitFor();
+  const first = sidebar.getByRole("button", {name: "First puzzle position"});
+  const last = sidebar.getByRole("button", {name: "Last puzzle position"});
+  assert.equal(await first.isDisabled(), true);
+  assert.equal(await last.isDisabled(), true);
   assert.equal(await sidebar.evaluate(node => getComputedStyle(node).overflowY), "visible");
   assert.equal(await page.locator(".puzzle-layout .board-resize-handle").first().isVisible(), false);
   const puzzleFits = () => {
@@ -213,22 +224,23 @@ try {
 
   await page.evaluate(() => scrollTo(0, 0));
   await page.getByRole("button", {name: "Open navigation"}).click();
-  await page.getByRole("button", {name: "Open global chat"}).click();
-  const chat = page.getByRole("complementary", {name: "Global chat"});
-  await chat.waitFor();
-  const chatBounds = await chat.boundingBox();
-  assert.equal(chatBounds.width, 390);
-  assert.equal(chatBounds.height, 844);
-  await page.setViewportSize({width: 390, height: 480});
-  await page.waitForFunction(() => {
-    const chat = document.querySelector(".global-chat-panel");
-    return chat.getBoundingClientRect().bottom <= innerHeight &&
-      chat.querySelector(".chat-compose").getBoundingClientRect().bottom <= innerHeight;
+  assert.equal(await page.locator("#sidebar-chat").isVisible(), false);
+  await page.getByRole("button", {name: "Close navigation"}).click();
+
+  const puzzleSquare = (name, piece) => page.locator(".puzzle-board").getByRole("button", {
+    name: new RegExp("^" + name + ", " + (piece || ""))
   });
-  await page.setViewportSize({width: 390, height: 844});
-  await chat.getByRole("button", {name: "Log in", exact: true}).waitFor();
-  assert.equal(await page.getByRole("button", {name: "Open navigation"}).isVisible(), false);
-  await page.getByRole("button", {name: "Close global chat"}).click();
+  await puzzleSquare("e7", "black pawn").tap();
+  await puzzleSquare("e5", "empty").tap();
+  await puzzleSquare("f3", "white knight").waitFor();
+  await first.click();
+  await puzzleSquare("e7", "black pawn").waitFor();
+  assert.equal(await replaySlider.inputValue(), "0");
+  assert.equal(await first.isDisabled(), true);
+  await last.click();
+  await puzzleSquare("f3", "white knight").waitFor();
+  assert.equal(await replaySlider.inputValue(), "2");
+  assert.equal(await last.isDisabled(), true);
   await page.evaluate(() => { location.hash = "profile/controls"; });
   await page.waitForURL("**/#profile");
   await page.getByRole("button", {name: "Controls", exact: true}).waitFor({state: "hidden"});
