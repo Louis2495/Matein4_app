@@ -59,7 +59,7 @@ try {
   await page.evaluate(() => window.Matein4Native.receive("clock", {
     times: [60000, 89400], side: 1, running: true, hasStarted: true, flagged: null
   }));
-  assert.equal(await blackClock.evaluate(node => getComputedStyle(node).borderTopColor), "rgb(37, 237, 87)");
+  assert.equal(await blackClock.evaluate(node => getComputedStyle(node).borderTop), "14px solid rgb(27, 195, 71)");
   assert.equal(await whiteClock.evaluate(node => getComputedStyle(node).color), "rgb(96, 96, 96)");
   assert.ok(await whiteClock.evaluate(node => parseFloat(getComputedStyle(node).fontSize) > 80));
   const whitePaddle = await whiteClock.boundingBox(), blackPaddle = await blackClock.boundingBox();
@@ -67,6 +67,7 @@ try {
   assert.equal(await clock.locator(".matein4-clock-toolbar").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(183, 31, 57)");
   const menu = clock.getByRole("button", {name: "Open navigation"});
   assert.equal(await menu.evaluate(node => getComputedStyle(node).backgroundColor), "rgb(183, 31, 57)");
+  assert.ok((await menu.boundingBox()).x < 20);
   assert.equal(await clock.getByRole("button", {name: "Close", exact: true}).count(), 0);
 
   await clock.getByRole("button", {name: "Reset", exact: true}).click();
@@ -75,12 +76,15 @@ try {
   await clock.getByRole("button", {name: "Reset", exact: true}).click();
   await clock.getByRole("button", {name: "Confirm reset", exact: true}).click();
   assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockReset");
-  const pause = clock.getByRole("button", {name: "Hold to pause"});
-  await pause.click();
-  assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockReset");
-  await pause.focus();
-  await page.keyboard.press("Enter");
+  const pause = clock.getByRole("button", {name: "Pause", exact: true});
+  await pause.tap();
   assert.equal(await page.evaluate(() => window.bridgeMessages.at(-1).action), "clockPause");
+  await page.evaluate(() => window.Matein4Native.receive("clock", {
+    times: [60000, 89400], side: 1, running: false, hasStarted: true, flagged: null
+  }));
+  await pause.waitFor({state: "hidden"});
+  await blackClock.tap();
+  assert.deepEqual(await page.evaluate(() => window.bridgeMessages.at(-1)), {action: "clockPress", side: 1});
   await clock.getByRole("button", {name: "Time controls", exact: true}).click();
   await clock.getByRole("button", {name: "3+2", exact: true}).click();
   assert.deepEqual(await page.evaluate(() => window.bridgeMessages.at(-1)), {

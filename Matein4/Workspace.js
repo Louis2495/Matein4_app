@@ -308,9 +308,7 @@
   }
 
   function openClock() {
-    let hold;
     const view = dialog("Chess clock", () => {
-      clearTimeout(hold);
       refreshClock = undefined;
       send("clockClose");
     }, false);
@@ -354,16 +352,7 @@
       control.append(toolIcon(markup));
       return control;
     }
-    const pause = iconControl("Hold to pause", '<path d="M9 5v14M15 5v14"/>', event => {
-      if (event.detail === 0) send("clockPause");
-    }, "matein4-clock-pause");
-    pause.addEventListener("pointerdown", () => {
-      clearTimeout(hold);
-      hold = setTimeout(() => send("clockPause"), 650);
-    });
-    for (const event of ["pointerup", "pointerleave", "pointercancel"]) {
-      pause.addEventListener(event, () => clearTimeout(hold));
-    }
+    const pause = iconControl("Pause", '<path d="M9 5v14M15 5v14"/>', () => send("clockPause"));
 
     const reset = iconControl("Reset", '<path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/>', () => {
       showPanel(make("h2", "Reset clock?"), button("Cancel", () => dismissPanel(reset)),
@@ -724,7 +713,7 @@
         border:0; border-radius:0; padding:0; overflow:hidden;
       }
       .matein4-clock-menu {
-        position:absolute; top:10px; right:10px; width:44px; height:44px;
+        position:absolute; top:10px; left:10px; width:44px; height:44px;
         color:white; background:#b71f39; border:1px solid #b71f39; z-index:1;
       }
       .matein4-clock-paddles {
@@ -736,9 +725,8 @@
       }
       .matein4-clock-toolbar .icon-btn { width:44px; height:44px; color:white; border-color:transparent; }
       .matein4-clock-toolbar [hidden] { display:none; }
-      .matein4-clock-pause { touch-action:none; user-select:none; }
       .matein4-clock-paddles > .matein4-clock-side {
-        width:100%; height:100%; margin:0; padding:0; border:7px solid transparent; border-radius:0;
+        width:100%; height:100%; margin:0; padding:0; border:14px solid transparent; border-radius:0;
         font-size:clamp(3.5rem,min(23vw,24dvh),11rem); opacity:1; touch-action:manipulation; box-shadow:none;
       }
       .matein4-clock-paddles > [data-clock-side="0"] { background:#fff; color:#101010; }
@@ -747,7 +735,7 @@
       }
       .clock-running .matein4-clock-paddles > [data-clock-side="0"]:disabled { color:#606060; }
       .clock-running .matein4-clock-paddles > [data-clock-side="1"]:disabled { color:#a7a7a7; }
-      .matein4-clock-paddles > .clock-active-side { border-color:#25ed57; }
+      .matein4-clock-paddles > .clock-active-side { border-color:#1bc347; }
       .matein4-clock-panel {
         position:absolute; z-index:2; inset:50% auto auto 50%; transform:translate(-50%,-50%);
         width:min(92%,420px); max-height:90%; overflow:auto; box-sizing:border-box;
