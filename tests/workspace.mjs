@@ -11,6 +11,12 @@ const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH
 try {
   const page = await browser.newPage({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
   const errors = [];
+  if (process.env.MATEIN4_TEST_ACCOUNT === "1") {
+    await page.route("https://abcdefghijklmnopqrst.supabase.co/**", route => {
+      const pathname = new URL(route.request().url()).pathname;
+      return route.fulfill({json: pathname.endsWith("/auth/v1/settings") ? {external: {email: true}} : []});
+    });
+  }
   page.setDefaultTimeout(9000);
   page.on("pageerror", error => errors.push(error.message));
   await page.route("https://matein4.com/**", async route => {
@@ -31,6 +37,7 @@ try {
   }]}));
   await page.goto("https://matein4.com/");
   await page.getByRole("heading", {name: "Welcome to Matein4", exact: true}).waitFor();
+  assert.equal(await page.locator(".daily-meme").count(), 0);
   const headerLogin = page.locator(".topbar").getByRole("button", {name: "Log in", exact: true});
   await headerLogin.waitFor();
   assert.equal(await headerLogin.evaluate(node => getComputedStyle(node).borderTopColor), "rgb(255, 88, 111)");
@@ -278,7 +285,9 @@ try {
   await page.evaluate(() => scrollTo(0, 0));
   await page.getByRole("button", {name: "Open navigation"}).click();
   assert.equal(await page.locator("#sidebar-chat").isVisible(), false);
-  await page.getByRole("button", {name: "Close navigation"}).click();
+  const scrim = page.getByRole("button", {name: "Close navigation"});
+  await scrim.click({position: {x: 380, y: 80}});
+  await scrim.waitFor({state: "hidden"});
 
   const puzzleSquare = (name, piece) => page.locator(".puzzle-board").getByRole("button", {
     name: new RegExp("^" + name + ", " + (piece || ""))
@@ -314,6 +323,47 @@ try {
   assert.doesNotMatch(await queue.textContent(), /f3g5/);
   await square("h5").tap();
   await queue.waitFor({state: "hidden"});
+  if (process.env.MATEIN4_TEST_ACCOUNT === "1") {
+    const user = {
+      id: "11111111-1111-4111-8111-111111111111",
+      email: "review@example.test",
+      app_metadata: {provider: "email"},
+      user_metadata: {},
+    };
+    const key = "sb-abcdefghijklmnopqrst-auth-token";
+    let requested = false;
+    await page.route("https://abcdefghijklmnopqrst.supabase.co/**", async route => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (pathname.endsWith("/functions/v1/chess")) {
+        assert.deepEqual(route.request().postDataJSON(), {action: "delete_account", confirm: true});
+        requested = true;
+        await route.fulfill({json: {deleted: true}});
+      } else if (pathname.endsWith("/auth/v1/logout")) {
+        await route.fulfill({status: 204});
+      } else if (pathname.endsWith("/auth/v1/settings")) {
+        await route.fulfill({json: {external: {email: true}}});
+      } else if (pathname.endsWith("/rest/v1/profiles")) {
+        await route.fulfill({json: {id: user.id, screen_name: "Review Player", country: "", avatar: "", bio: ""}});
+      } else {
+        await route.fulfill({json: []});
+      }
+    });
+    await page.evaluate(({key, user}) => {
+      const expires_at = Math.floor(Date.now() / 1000) + 3600;
+      const access_token = `e30.${btoa(JSON.stringify({sub: user.id, exp: expires_at}))}.test`;
+      localStorage.setItem(key, JSON.stringify({user, expires_at, access_token, refresh_token: "test"}));
+    }, {key, user});
+    await page.goto("https://matein4.com/#profile");
+    // Reload the document so the WebView starts with the injected session.
+    await page.reload();
+    await page.getByRole("button", {name: "Delete account", exact: true}).tap();
+    const deletion = page.getByRole("dialog", {name: "Delete your Matein4 account?"});
+    await deletion.getByRole("button", {name: "Permanently delete account", exact: true}).tap();
+    await deletion.waitFor({state: "hidden"});
+    await page.waitForFunction(key => localStorage.getItem(key) === null, key);
+    assert.equal(requested, true);
+    console.log("Mobile account deletion against mocked Supabase passed");
+  }
   assert.deepEqual(errors, []);
   console.log("Mobile layout, swipe navigation, clock, and scanner checks passed");
 } finally {

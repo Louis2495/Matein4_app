@@ -42,6 +42,12 @@ Place the container behind the app's HTTPS endpoint. Forward `POST /scan` with `
 
 The service uses [ChessCog](https://github.com/georg-wolflein/chesscog) and its pretrained board occupancy and piece models. When the general model produces an unusual placement or many uncertain squares, the service compares it with the model fine-tuned on a physical chess set and marks disagreements for review. Model confidence helps identify uncertain squares and can still miss incorrectly recognized pieces. Accuracy varies with the chess set, camera angle, occlusion and lighting.
 
+## App Review
+
+Signed-in users can permanently delete their Matein4 account from **Profile → Account → Delete account**, using the same screen as the website. The live site and Supabase backend must both be deployed before testing a release build.
+
+Use [App Review notes and recording checklist](docs/app-store-review.md) to prepare the Guideline 2.1 reply and App Review Information.
+
 ## Verification
 
 Use [the parity checklist](docs/feature-parity.md) for side-by-side device verification. Chromium can exercise the app-only UI and same-site handoff against a local website build, and the clock model can run independently with Swift:
@@ -51,7 +57,9 @@ swiftc Matein4/ChessClock.swift tests/ClockChecks.swift -o /tmp/matein4-clock-ch
 /tmp/matein4-clock-checks
 ```
 
-For the browser bridge check, build the sibling website checkout with `VITE_BASE_PATH=/ npm run build`. Serve its `dist` on port 5175, then run `node tests/workspace.mjs` from this directory. The script uses the website's Playwright dependency and `CHROMIUM_PATH` (default `/usr/bin/chromium`). It exercises the iOS-only JavaScript UI with a mocked native bridge. For local scanner validation against a JPEG fixture:
+For the browser bridge check, build the sibling website checkout with `VITE_BASE_PATH=/ npm run build`. Serve its `dist` on port 5175, then run `node tests/workspace.mjs` from this directory. The script uses the website's Playwright dependency and `CHROMIUM_PATH` (default `/usr/bin/chromium`). It exercises the iOS-only JavaScript UI with a mocked native bridge. To also check the iPhone account deletion screen, build the website for that check with `VITE_BASE_PATH=/ VITE_SUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co VITE_SUPABASE_ANON_KEY=sb_publishable_browser_test_key npm run build`, restart the local preview and run `MATEIN4_TEST_ACCOUNT=1 node tests/workspace.mjs`. The test intercepts all requests to this test project. Use the real release configuration for device QA.
+
+For local scanner validation against a JPEG fixture:
 
 ```sh
 curl -fsS http://127.0.0.1:8766/scan \
